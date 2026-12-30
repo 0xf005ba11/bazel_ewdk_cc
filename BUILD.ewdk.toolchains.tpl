@@ -12,6 +12,8 @@ load(":wpp_toolchain.bzl", "wpp_toolchain_config")
 load(":idl_toolchain.bzl", "idl_toolchain_config")
 load(":ewdk_command.bzl", "ewdk_command_config")
 
+_ARM_TARGET_CONSTRAINT = "%{arm_target_constraint}"
+
 constraint_setting(
     name = "ewdk_toolchain",
     %{ewdk_default_constraint}
@@ -29,12 +31,19 @@ filegroup(
     srcs = [],
 )
 
+# Generated scripts used as compiler tools (Linux/Wine only). They must be action
+# inputs so that sandboxes contain them and changes to them invalidate the cache.
+filegroup(
+    name = "tool_wrappers",
+    srcs = %{msvc_tool_wrappers},
+)
+
 _EWDK_LAUNCH_ENV = {
 %{ewdk_launch_env}
 }
 
 _MSVC_ENV_WDM_X86 = {
-    "PATH": "%{msvc_env_path_wdm_x86}",
+    "%{msvc_path_env_key}": "%{msvc_env_path_wdm_x86}",
     "INCLUDE": "%{msvc_env_include_wdm_x86}",
     "EXTERNAL_INCLUDE": "%{msvc_env_external_include_wdm_x86}",
     "LIBPATH": "%{msvc_env_libpath_wdm_x86}",
@@ -43,7 +52,7 @@ _MSVC_ENV_WDM_X86 = {
 }
 
 _MSVC_ENV_APP_X86 = {
-    "PATH": "%{msvc_env_path_app_x86}",
+    "%{msvc_path_env_key}": "%{msvc_env_path_app_x86}",
     "INCLUDE": "%{msvc_env_include_app_x86}",
     "EXTERNAL_INCLUDE": "%{msvc_env_external_include_app_x86}",
     "LIBPATH": "%{msvc_env_libpath_app_x86}",
@@ -52,7 +61,7 @@ _MSVC_ENV_APP_X86 = {
 }
 
 _MSVC_ENV_WDM_X64 = {
-    "PATH": "%{msvc_env_path_wdm_x64}",
+    "%{msvc_path_env_key}": "%{msvc_env_path_wdm_x64}",
     "INCLUDE": "%{msvc_env_include_wdm_x64}",
     "EXTERNAL_INCLUDE": "%{msvc_env_external_include_wdm_x64}",
     "LIBPATH": "%{msvc_env_libpath_wdm_x64}",
@@ -61,7 +70,7 @@ _MSVC_ENV_WDM_X64 = {
 }
 
 _MSVC_ENV_APP_X64 = {
-    "PATH": "%{msvc_env_path_app_x64}",
+    "%{msvc_path_env_key}": "%{msvc_env_path_app_x64}",
     "INCLUDE": "%{msvc_env_include_app_x64}",
     "EXTERNAL_INCLUDE": "%{msvc_env_external_include_app_x64}",
     "LIBPATH": "%{msvc_env_libpath_app_x64}",
@@ -70,7 +79,7 @@ _MSVC_ENV_APP_X64 = {
 }
 
 _MSVC_ENV_WDM_ARM = {
-    "PATH": "%{msvc_env_path_wdm_arm}",
+    "%{msvc_path_env_key}": "%{msvc_env_path_wdm_arm}",
     "INCLUDE": "%{msvc_env_include_wdm_arm}",
     "EXTERNAL_INCLUDE": "%{msvc_env_external_include_wdm_arm}",
     "LIBPATH": "%{msvc_env_libpath_wdm_arm}",
@@ -79,7 +88,7 @@ _MSVC_ENV_WDM_ARM = {
 }
 
 _MSVC_ENV_APP_ARM = {
-    "PATH": "%{msvc_env_path_app_arm}",
+    "%{msvc_path_env_key}": "%{msvc_env_path_app_arm}",
     "INCLUDE": "%{msvc_env_include_app_arm}",
     "EXTERNAL_INCLUDE": "%{msvc_env_external_include_app_arm}",
     "LIBPATH": "%{msvc_env_libpath_app_arm}",
@@ -88,7 +97,7 @@ _MSVC_ENV_APP_ARM = {
 }
 
 _MSVC_ENV_WDM_ARM64 = {
-    "PATH": "%{msvc_env_path_wdm_arm64}",
+    "%{msvc_path_env_key}": "%{msvc_env_path_wdm_arm64}",
     "INCLUDE": "%{msvc_env_include_wdm_arm64}",
     "EXTERNAL_INCLUDE": "%{msvc_env_external_include_wdm_arm64}",
     "LIBPATH": "%{msvc_env_libpath_wdm_arm64}",
@@ -97,7 +106,7 @@ _MSVC_ENV_WDM_ARM64 = {
 }
 
 _MSVC_ENV_APP_ARM64 = {
-    "PATH": "%{msvc_env_path_app_arm64}",
+    "%{msvc_path_env_key}": "%{msvc_env_path_app_arm64}",
     "INCLUDE": "%{msvc_env_include_app_arm64}",
     "EXTERNAL_INCLUDE": "%{msvc_env_external_include_app_arm64}",
     "LIBPATH": "%{msvc_env_libpath_app_arm64}",
@@ -117,7 +126,7 @@ _TOOL_PATHS_X86 = {
     "objdump": "wrapper/bin/msvc_nop.bat",
     "strip": "wrapper/bin/msvc_nop.bat",
     "dumpbin": "%{msvc_dumpbin_path_x86}",
-    "cpp-module-deps-scanner": "deps_scanner_x86.bat",
+    "cpp-module-deps-scanner": "%{deps_scanner_x86}",
 }
 
 _TOOL_PATHS_X64 = {
@@ -132,12 +141,12 @@ _TOOL_PATHS_X64 = {
     "objdump": "wrapper/bin/msvc_nop.bat",
     "strip": "wrapper/bin/msvc_nop.bat",
     "dumpbin": "%{msvc_dumpbin_path_x64}",
-    "cpp-module-deps-scanner": "deps_scanner_x64.bat",
+    "cpp-module-deps-scanner": "%{deps_scanner_x64}",
 }
 
 _TOOL_PATHS_ARM = {
     "ar": "%{msvc_lib_path_arm}",
-    "ml": "arm_asm.bat",
+    "ml": "%{msvc_armasm_wrapper_arm}",
     "cpp": "%{msvc_cl_path_arm}",
     "gcc": "%{msvc_cl_path_arm}",
     "ld": "%{msvc_link_path_arm}",
@@ -147,12 +156,12 @@ _TOOL_PATHS_ARM = {
     "objdump": "wrapper/bin/msvc_nop.bat",
     "strip": "wrapper/bin/msvc_nop.bat",
     "dumpbin": "%{msvc_dumpbin_path_arm}",
-    "cpp-module-deps-scanner": "deps_scanner_arm.bat",
+    "cpp-module-deps-scanner": "%{deps_scanner_arm}",
 }
 
 _TOOL_PATHS_ARM64 = {
     "ar": "%{msvc_lib_path_arm64}",
-    "ml": "arm_asm64.bat",
+    "ml": "%{msvc_armasm_wrapper_arm64}",
     "cpp": "%{msvc_cl_path_arm64}",
     "gcc": "%{msvc_cl_path_arm64}",
     "ld": "%{msvc_link_path_arm64}",
@@ -162,18 +171,18 @@ _TOOL_PATHS_ARM64 = {
     "objdump": "wrapper/bin/msvc_nop.bat",
     "strip": "wrapper/bin/msvc_nop.bat",
     "dumpbin": "%{msvc_dumpbin_path_arm64}",
-    "cpp-module-deps-scanner": "deps_scanner_arm64.bat",
+    "cpp-module-deps-scanner": "%{deps_scanner_arm64}",
 }
 
 # x64 toolchain
 cc_toolchain(
     name = "ewdk-cc-compiler-x64_windows",
-    all_files = ":empty",
-    ar_files = ":empty",
-    as_files = ":empty",
-    compiler_files = ":empty",
+    all_files = ":tool_wrappers",
+    ar_files = ":tool_wrappers",
+    as_files = ":tool_wrappers",
+    compiler_files = ":tool_wrappers",
     dwp_files = ":empty",
-    linker_files = ":empty",
+    linker_files = ":tool_wrappers",
     objcopy_files = ":empty",
     strip_files = ":empty",
     supports_param_files = 1,
@@ -190,6 +199,7 @@ ewdk_cc_toolchain_config(
         "/Zp8",
     ],
     cetcompat_option = "/CETCOMPAT",
+    builtin_include_directories = %{msvc_builtin_include_dirs_x64},
     cpu = "x64_windows",
     entry_symbol_suffix = "",
     has_gz_option = "/Gz",
@@ -197,6 +207,7 @@ ewdk_cc_toolchain_config(
     link_machine_flag = "/MACHINE:X64",
     msvc_env_app = _MSVC_ENV_APP_X64,
     msvc_env_wdm = _MSVC_ENV_WDM_X64,
+    path_env_key = "%{msvc_path_env_key}",
     target_system_name = "local",
     tool_paths = _TOOL_PATHS_X64,
     toolchain_identifier = "ewdk_msvc_x64",
@@ -206,7 +217,7 @@ toolchain(
     name = "ewdk-cc-toolchain-x64_x64_windows",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//cpu:x86_64",
@@ -221,7 +232,7 @@ toolchain(
     name = "ewdk-cc-toolchain-arm64_x64_windows",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//cpu:x86_64",
@@ -235,12 +246,12 @@ toolchain(
 # x86 toolchain
 cc_toolchain(
     name = "ewdk-cc-compiler-x86_windows",
-    all_files = ":empty",
-    ar_files = ":empty",
-    as_files = ":empty",
-    compiler_files = ":empty",
+    all_files = ":tool_wrappers",
+    ar_files = ":tool_wrappers",
+    as_files = ":tool_wrappers",
+    compiler_files = ":tool_wrappers",
     dwp_files = ":empty",
-    linker_files = ":empty",
+    linker_files = ":tool_wrappers",
     objcopy_files = ":empty",
     strip_files = ":empty",
     supports_param_files = 1,
@@ -257,6 +268,7 @@ ewdk_cc_toolchain_config(
         "/Zp8",
     ],
     cetcompat_option = "/CETCOMPAT",
+    builtin_include_directories = %{msvc_builtin_include_dirs_x86},
     cpu = "x86_windows",
     entry_symbol_suffix = "@8",
     has_gz_option = "/Gz",
@@ -264,6 +276,7 @@ ewdk_cc_toolchain_config(
     link_machine_flag = "/MACHINE:X86",
     msvc_env_app = _MSVC_ENV_APP_X86,
     msvc_env_wdm = _MSVC_ENV_WDM_X86,
+    path_env_key = "%{msvc_path_env_key}",
     target_system_name = "local",
     tool_paths = _TOOL_PATHS_X86,
     toolchain_identifier = "ewdk_msvc_x86",
@@ -273,7 +286,7 @@ toolchain(
     name = "ewdk-cc-toolchain-x64_x86_windows",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//cpu:x86_32",
@@ -288,7 +301,7 @@ toolchain(
     name = "ewdk-cc-toolchain-arm64_x86_windows",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//cpu:x86_32",
@@ -302,12 +315,12 @@ toolchain(
 # arm64 toolchain
 cc_toolchain(
     name = "ewdk-cc-compiler-arm64_windows",
-    all_files = ":empty",
-    ar_files = ":empty",
-    as_files = ":empty",
-    compiler_files = ":empty",
+    all_files = ":tool_wrappers",
+    ar_files = ":tool_wrappers",
+    as_files = ":tool_wrappers",
+    compiler_files = ":tool_wrappers",
     dwp_files = ":empty",
-    linker_files = ":empty",
+    linker_files = ":tool_wrappers",
     objcopy_files = ":empty",
     strip_files = ":empty",
     supports_param_files = 1,
@@ -328,6 +341,7 @@ ewdk_cc_toolchain_config(
         "arm64rt.lib",
     ],
     cetcompat_option = "/CETCOMPAT:NO",
+    builtin_include_directories = %{msvc_builtin_include_dirs_arm64},
     cpu = "arm64_windows",
     entry_symbol_suffix = "",
     has_gz_option = "/Gd",
@@ -335,6 +349,7 @@ ewdk_cc_toolchain_config(
     link_machine_flag = "/MACHINE:ARM64",
     msvc_env_app = _MSVC_ENV_APP_ARM64,
     msvc_env_wdm = _MSVC_ENV_WDM_ARM64,
+    path_env_key = "%{msvc_path_env_key}",
     target_system_name = "local",
     tool_paths = _TOOL_PATHS_ARM64,
     toolchain_identifier = "ewdk_msvc_arm64",
@@ -345,7 +360,7 @@ toolchain(
     name = "ewdk-cc-toolchain-x64_arm64_windows",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//cpu:arm64",
@@ -360,7 +375,7 @@ toolchain(
     name = "ewdk-cc-toolchain-arm64_arm64_windows",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//cpu:arm64",
@@ -374,12 +389,12 @@ toolchain(
 # arm toolchain
 cc_toolchain(
     name = "ewdk-cc-compiler-arm_windows",
-    all_files = ":empty",
-    ar_files = ":empty",
-    as_files = ":empty",
-    compiler_files = ":empty",
+    all_files = ":tool_wrappers",
+    ar_files = ":tool_wrappers",
+    as_files = ":tool_wrappers",
+    compiler_files = ":tool_wrappers",
     dwp_files = ":empty",
-    linker_files = ":empty",
+    linker_files = ":tool_wrappers",
     objcopy_files = ":empty",
     strip_files = ":empty",
     supports_param_files = 1,
@@ -399,6 +414,7 @@ ewdk_cc_toolchain_config(
         "armrt.lib",
     ],
     cetcompat_option = "/CETCOMPAT:NO",
+    builtin_include_directories = %{msvc_builtin_include_dirs_arm},
     cpu = "arm_windows",
     entry_symbol_suffix = "",
     has_gz_option = "/Gd",
@@ -406,6 +422,7 @@ ewdk_cc_toolchain_config(
     link_machine_flag = "/MACHINE:ARM",
     msvc_env_app = _MSVC_ENV_APP_ARM,
     msvc_env_wdm = _MSVC_ENV_WDM_ARM,
+    path_env_key = "%{msvc_path_env_key}",
     target_system_name = "local",
     tool_paths = _TOOL_PATHS_ARM,
     toolchain_identifier = "ewdk_msvc_arm",
@@ -415,10 +432,10 @@ toolchain(
     name = "ewdk-cc-toolchain-x64_arm_windows",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         "@platforms//os:windows",
         ":ewdk_cc",
     ],
@@ -430,10 +447,10 @@ toolchain(
     name = "ewdk-cc-toolchain-arm64_arm_windows",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         "@platforms//os:windows",
         ":ewdk_cc",
     ],
@@ -455,14 +472,14 @@ resource_script_toolchain_config(
         "/D_M_IX86",
     ],
     env = _MSVC_ENV_APP_X86,
-    rcpath = "rc_wrapper.bat",
+    rcpath = "%{msvc_rc_wrapper}",
 )
 
 toolchain(
     name = "resource-script-windows-x64_x86",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -477,7 +494,7 @@ toolchain(
     name = "resource-script-windows-arm64_x86",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -498,14 +515,14 @@ resource_script_toolchain_config(
         "/D_M_AMD64",
     ],
     env = _MSVC_ENV_APP_X64,
-    rcpath = "rc_wrapper.bat",
+    rcpath = "%{msvc_rc_wrapper}",
 )
 
 toolchain(
     name = "resource-script-windows-x64_x64",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -520,7 +537,7 @@ toolchain(
     name = "resource-script-windows-arm64_x64",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -540,18 +557,18 @@ resource_script_toolchain_config(
         "/D_M_ARM",
     ],
     env = _MSVC_ENV_APP_ARM,
-    rcpath = "rc_wrapper.bat",
+    rcpath = "%{msvc_rc_wrapper}",
 )
 
 toolchain(
     name = "resource-script-windows-x64_arm",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         ":ewdk_cc",
     ],
     toolchain = ":ewdk_resource_script_toolchain_arm",
@@ -562,11 +579,11 @@ toolchain(
     name = "resource-script-windows-arm64_arm",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         ":ewdk_cc",
     ],
     toolchain = ":ewdk_resource_script_toolchain_arm",
@@ -583,14 +600,14 @@ resource_script_toolchain_config(
         "/D_M_ARM64",
     ],
     env = _MSVC_ENV_APP_ARM64,
-    rcpath = "rc_wrapper.bat",
+    rcpath = "%{msvc_rc_wrapper}",
 )
 
 toolchain(
     name = "resource-script-windows-x64_arm64",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -605,7 +622,7 @@ toolchain(
     name = "resource-script-windows-arm64_arm64",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -625,7 +642,7 @@ toolchain_type(
 # tracewpp x86 toolchain
 wpp_toolchain_config(
     name = "ewdk_wpp_toolchain_x86",
-    tracewpp_path = "tracewpp_wrapper.bat",
+    tracewpp_path = "%{msvc_tracewpp_wrapper}",
     env = _MSVC_ENV_APP_X86,
     cfgdir = "%{msvc_tracewpp_cfgdir}",
 )
@@ -634,7 +651,7 @@ toolchain(
     name = "ewdk-wpp-toolchain-x64_x86",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -649,7 +666,7 @@ toolchain(
     name = "ewdk-wpp-toolchain-arm64_x86",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -663,7 +680,7 @@ toolchain(
 # tracewpp x64 toolchain
 wpp_toolchain_config(
     name = "ewdk_wpp_toolchain_x64",
-    tracewpp_path = "tracewpp_wrapper.bat",
+    tracewpp_path = "%{msvc_tracewpp_wrapper}",
     env = _MSVC_ENV_APP_X64,
     cfgdir = "%{msvc_tracewpp_cfgdir}",
 )
@@ -672,7 +689,7 @@ toolchain(
     name = "ewdk-wpp-toolchain-x64_x64",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -687,7 +704,7 @@ toolchain(
     name = "ewdk-wpp-toolchain-arm64_x64",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -701,7 +718,7 @@ toolchain(
 # tracewpp arm toolchain
 wpp_toolchain_config(
     name = "ewdk_wpp_toolchain_arm",
-    tracewpp_path = "tracewpp_wrapper.bat",
+    tracewpp_path = "%{msvc_tracewpp_wrapper}",
     env = _MSVC_ENV_APP_ARM,
     cfgdir = "%{msvc_tracewpp_cfgdir}",
 )
@@ -710,11 +727,11 @@ toolchain(
     name = "ewdk-wpp-toolchain-x64_arm",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         ":ewdk_cc",
     ],
     toolchain = ":ewdk_wpp_toolchain_arm",
@@ -725,11 +742,11 @@ toolchain(
     name = "ewdk-wpp-toolchain-arm64_arm",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         ":ewdk_cc",
     ],
     toolchain = ":ewdk_wpp_toolchain_arm",
@@ -739,7 +756,7 @@ toolchain(
 # tracewpp arm64 toolchain
 wpp_toolchain_config(
     name = "ewdk_wpp_toolchain_arm64",
-    tracewpp_path = "tracewpp_wrapper.bat",
+    tracewpp_path = "%{msvc_tracewpp_wrapper}",
     env = _MSVC_ENV_APP_ARM64,
     cfgdir = "%{msvc_tracewpp_cfgdir}",
 )
@@ -748,7 +765,7 @@ toolchain(
     name = "ewdk-wpp-toolchain-x64_arm64",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -763,7 +780,7 @@ toolchain(
     name = "ewdk-wpp-toolchain-arm64_arm64",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -783,7 +800,7 @@ toolchain_type(
 # idl x86 toolchain
 idl_toolchain_config(
     name = "ewdk_idl_toolchain_x86",
-    midl_path = "midl_wrapper.bat",
+    midl_path = "%{msvc_midl_wrapper}",
     msvc_env_app = _MSVC_ENV_APP_X86,
     msvc_env_wdm = _MSVC_ENV_WDM_X86,
     arch_opts = [
@@ -798,7 +815,7 @@ toolchain(
     name = "ewdk-idl-toolchain-x64_x86",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -813,7 +830,7 @@ toolchain(
     name = "ewdk-idl-toolchain-arm64_x86",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -827,7 +844,7 @@ toolchain(
 # idl x64 toolchain
 idl_toolchain_config(
     name = "ewdk_idl_toolchain_x64",
-    midl_path = "midl_wrapper.bat",
+    midl_path = "%{msvc_midl_wrapper}",
     msvc_env_app = _MSVC_ENV_APP_X64,
     msvc_env_wdm = _MSVC_ENV_WDM_X64,
     arch_opts = [
@@ -842,7 +859,7 @@ toolchain(
     name = "ewdk-idl-toolchain-x64_x64",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -857,7 +874,7 @@ toolchain(
     name = "ewdk-idl-toolchain-arm64_x64",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -871,7 +888,7 @@ toolchain(
 # idl arm64 toolchain
 idl_toolchain_config(
     name = "ewdk_idl_toolchain_arm64",
-    midl_path = "midl_wrapper.bat",
+    midl_path = "%{msvc_midl_wrapper}",
     msvc_env_app = _MSVC_ENV_APP_ARM64,
     msvc_env_wdm = _MSVC_ENV_WDM_ARM64,
     arch_opts = [
@@ -886,7 +903,7 @@ toolchain(
     name = "ewdk-idl-toolchain-x64_arm64",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -901,7 +918,7 @@ toolchain(
     name = "ewdk-idl-toolchain-arm64_arm64",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -920,7 +937,7 @@ toolchain_type(
 
 ewdk_command_config(
     name = "ewdk_command_toolchain",
-    command_path = "ewdk_command.bat",
+    command_path = "%{msvc_ewdk_command_wrapper}",
     launch_env = _EWDK_LAUNCH_ENV,
 )
 
@@ -928,7 +945,7 @@ toolchain(
     name = "ewdk-command-toolchain-x64",
     exec_compatible_with = [
         "@platforms//cpu:x86_64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",
@@ -942,7 +959,7 @@ toolchain(
     name = "ewdk-command-toolchain-arm64",
     exec_compatible_with = [
         "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
+        %{exec_os_constraint},
     ],
     target_compatible_with = [
         "@platforms//os:windows",

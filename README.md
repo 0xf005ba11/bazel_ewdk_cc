@@ -85,6 +85,32 @@ If you have problems with toolchain selection (```--toolchain_resolution_debug=.
 build --action_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 ```
 
+### Building on Linux with Wine
+
+On Linux hosts, extract or mount the EWDK ISO, then set `EWDKDIR` to its Linux path and `EWDK_WINEPREFIX` to a Wine prefix dedicated to EWDK builds:
+
+```sh
+export EWDKDIR=/path/to/ewdk
+export EWDK_WINEPREFIX="$HOME/.local/share/ewdk-wineprefix"
+mkdir -p "$(dirname "$EWDK_WINEPREFIX")"
+
+# Create the prefix (first time only), then keep a wineserver running for it.
+bazel fetch --repo=@ewdk_cc
+WINEPREFIX="$EWDK_WINEPREFIX" wineserver -p
+
+bazel build --platforms=//:win_x64 --spawn_strategy=local ...
+```
+
+* Start `wineserver -p` again after a reboot. Without it builds still work, but actions run one at a time and each spends several seconds starting and stopping Wine; the wrappers print a warning when this happens. Stop it with `WINEPREFIX="$EWDK_WINEPREFIX" wineserver -k`.
+* `--spawn_strategy=local` is required: sandboxed actions cannot reliably share the Wine prefix and its `wineserver`.
+
+No .NET or `wine-mono` installation is required: on Linux, [`ewdk_wine_configure.bzl`](ewdk_wine_configure.bzl) discovers the EWDK directory layout directly without invoking `SetupBuildEnv.cmd` or `MSBuild.exe`, and generates Python wrappers around `wine` for each tool (including `/showIncludes` path rewriting and per-action `TMP`/`TEMP`).
+
+Optional environment variables:
+* `EWDK_WINEPREFIX` (or `WINEPREFIX`) - Wine prefix to use. If unset, a minimal prefix is bootstrapped inside the generated toolchain repository (running `wineboot -u` and `wine regsvr32 rsaenh.dll` to prevent `cl.exe` error `D8037`).
+* `WINE` - Path to the `wine` binary (defaults to `wine` on `PATH`).
+* `EWDK_WINE_DRIVE` - Drive letter mapped to `EWDKDIR` inside the prefix (default: `E`).
+
 An [example project](https://github.com/0xf005ba11/bazel_example_project) is available that utilizes all the features.
 
 ## Building a WDM driver

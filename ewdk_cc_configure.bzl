@@ -5,6 +5,7 @@
 
 load("@bazel_tools//tools/build_defs/cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load(":ewdk_wine_configure.bzl", "configure_ewdk_cc_wine")
 load(
     "@bazel_tools//tools/cpp:cc_toolchain_config_lib.bzl",
     "action_config",
@@ -154,6 +155,11 @@ def _get_cpu_value(repository_ctx):
             return "arm64_windows"
         elif arch == "x86":
             return "x86_windows"
+    elif os_name.find("linux") != -1:
+        arch = repository_ctx.os.arch.lower()
+        if arch in ["aarch64", "arm64"]:
+            return "arm64_linux"
+        return "x64_linux"
 
     return "unknown"
 
@@ -488,7 +494,9 @@ def _build_vscode_intellisense_config(repository_ctx, vscode_cfg_path, env, buil
 
 def _build_cmd_env_helpers(repository_ctx, cmd_helper_path, build_envs):
     for arch in ["x86", "x64", "arm", "arm64"]:
-        env = build_envs["app_" + arch]
+        env = build_envs.get("app_" + arch)
+        if not env:
+            continue
         tpl_vars = {
             "%{path}": env["PATH"],
             "%{include}": env["INCLUDE"],
@@ -1775,7 +1783,7 @@ def _impl(ctx):
                     ACTION_NAMES.cpp_link_static_library,
                 ],
                 env_entries = [
-                    env_entry(key = "PATH", value = ctx.attr.msvc_env_app["PATH"]),
+                    env_entry(key = ctx.attr.path_env_key, value = ctx.attr.msvc_env_app[ctx.attr.path_env_key]),
                     env_entry(key = "LIBPATH", value = ctx.attr.msvc_env_app["LIBPATH"]),
                     env_entry(key = "TMP", value = ctx.attr.msvc_env_app["TMP"]),
                     env_entry(key = "TEMP", value = ctx.attr.msvc_env_app["TMP"]),
@@ -1801,7 +1809,7 @@ def _impl(ctx):
                     ACTION_NAMES.cpp_link_static_library,
                 ],
                 env_entries = [
-                    env_entry(key = "PATH", value = ctx.attr.msvc_env_wdm["PATH"]),
+                    env_entry(key = ctx.attr.path_env_key, value = ctx.attr.msvc_env_wdm[ctx.attr.path_env_key]),
                     env_entry(key = "LIBPATH", value = ctx.attr.msvc_env_wdm["LIBPATH"]),
                     env_entry(key = "TMP", value = ctx.attr.msvc_env_wdm["TMP"]),
                     env_entry(key = "TEMP", value = ctx.attr.msvc_env_wdm["TMP"]),
@@ -2658,17 +2666,20 @@ def _impl(ctx):
         for name, path in ctx.attr.tool_paths.items()
     ]
 
-    builtin_includes = ("%s;%s;%s;%s" % (
-        ctx.attr.msvc_env_app["INCLUDE"],
-        ctx.attr.msvc_env_app["EXTERNAL_INCLUDE"],
-        ctx.attr.msvc_env_wdm["INCLUDE"],
-        ctx.attr.msvc_env_wdm["EXTERNAL_INCLUDE"],
-    )).split(";")
-    tmp = {}
-    for inc in builtin_includes:
-        if len(inc):
-            tmp[inc] = None
-    builtin_includes = tmp.keys()
+    if ctx.attr.builtin_include_directories:
+        builtin_includes = list(ctx.attr.builtin_include_directories)
+    else:
+        builtin_includes = ("%s;%s;%s;%s" % (
+            ctx.attr.msvc_env_app["INCLUDE"],
+            ctx.attr.msvc_env_app["EXTERNAL_INCLUDE"],
+            ctx.attr.msvc_env_wdm["INCLUDE"],
+            ctx.attr.msvc_env_wdm["EXTERNAL_INCLUDE"],
+        )).split(";")
+        tmp = {}
+        for inc in builtin_includes:
+            if len(inc):
+                tmp[inc] = None
+        builtin_includes = tmp.keys()
 
     return cc_common.create_cc_toolchain_config_info(
         ctx = ctx,
@@ -2700,6 +2711,8 @@ ewdk_cc_toolchain_config = rule(
         "target_system_name": attr.string(),
         "msvc_env_wdm": attr.string_dict(),
         "msvc_env_app": attr.string_dict(),
+        "path_env_key": attr.string(default = "PATH"),
+        "builtin_include_directories": attr.string_list(default = []),
         "arch_c_opts_wdm": attr.string_list(default = []),
         "arch_link_opts": attr.string_list(default = []),
         "arch_link_opts_wdm": attr.string_list(default = []),
@@ -2733,10 +2746,16 @@ def _configure_ewdk_cc(repository_ctx, host_cpu):
     arms = ["arm", "arm64"]
     plat32 = ["x86", "arm"]
     platforms = intels + arms
+    host_binroot = _host_binroot(env)
+
+    # Newer kits omit the 32-bit ARM compiler. Do not probe an MSBuild
+    # platform the primary kit cannot build, even if an older kit has libs.
+    has_arm = repository_ctx.path(host_binroot + "/arm/cl.exe").exists
+    available_platforms = [p for p in platforms if p != "arm" or has_arm]
 
     # Next we need to get the relevant env vars set by msbuild for the various project types we will support.
     # This is currently limited to project types "Application" and "Driver" (WDM driver type only).
-    build_envs = _get_msbuild_envs(repository_ctx, env)
+    build_envs = _get_msbuild_envs(repository_ctx, env, platforms = available_platforms)
 
     # EWDKs starting with 26100 (24H2) no longer ship x86/arm kernel-mode link libraries.
     # EWDKDIR32, when set, points the LIB search path of the 32-bit (x86, arm) kernel-mode configs at an
@@ -2745,13 +2764,13 @@ def _configure_ewdk_cc(repository_ctx, host_cpu):
     ewdkdir32 = _get_path_envvar(repository_ctx.os.environ, "EWDKDIR32")
     if ewdkdir32 and ewdkdir32.lower() != ewdkdir.lower():
         (env32, _) = _get_ewdk_env(repository_ctx, ewdkdir32, host_cpu)
-        envs32 = _get_msbuild_envs(repository_ctx, env32, platforms = plat32)
-        for p in plat32:
+        available32 = [p for p in plat32 if p in available_platforms]
+        envs32 = _get_msbuild_envs(repository_ctx, env32, platforms = available32)
+        for p in available32:
             build_envs["wdm_" + p]["LIB"] = envs32["wdm_" + p]["LIB"]
     
     # Now we produce the toolchain's BUILD file from the template
     content_root = env["WINDOWSSDKDIR"].rstrip("\\").replace("\\", "/")
-    host_binroot = _host_binroot(env)
 
     # When opted in (default), the ewdk_toolchain constraint_setting defaults
     # every platform to :ewdk_cc. Consumers can disable this via the module
@@ -2763,15 +2782,25 @@ def _configure_ewdk_cc(repository_ctx, host_cpu):
         default_constraint = "# default_constraint_value omitted (configure(default_constraint = False))"
 
     tpl_vars = {
+        "%{exec_os_constraint}": '"@platforms//os:windows"',
+        "%{arm_target_constraint}": "@platforms//cpu:arm" if has_arm else "@platforms//:incompatible",
+        "%{msvc_path_env_key}": "PATH",
         "%{ewdk_default_constraint}": default_constraint,
         "%{ewdk_launch_env}": env_str.replace("\\", "\\\\"),
         "%{msvc_env_tmp}": env["TMP"].replace("\\", "\\\\"),
         "%{msvc_rc_path}": env["_RC_PATH"].replace("\\", "/"),
+        "%{msvc_rc_wrapper}": "rc_wrapper.bat",
         "%{msvc_tracewpp_path}": env["_TRACEWPP_PATH"].replace("\\", "/"),
+        "%{msvc_tracewpp_wrapper}": "tracewpp_wrapper.bat",
         "%{msvc_tracewpp_cfgdir}": "{}/bin/{}/wppconfig/rev1".format(content_root, env["VERSION_NUMBER"]).replace("/", "\\\\"),
         "%{msvc_midl_path}": env["_MIDL_PATH"].replace("\\", "/"),
+        "%{msvc_midl_wrapper}": "midl_wrapper.bat",
+        "%{msvc_ewdk_command_wrapper}": "ewdk_command.bat",
+        "%{msvc_tool_wrappers}": "[]",
     }
     for platform in platforms:
+        tpl_vars["%%{msvc_builtin_include_dirs_%s}" % platform] = "[]"
+        tpl_vars["%%{deps_scanner_%s}" % platform] = "deps_scanner_%s.bat" % platform
         tpl_vars["%%{msvc_lib_path_%s}" % platform] = "{}/{}/lib.exe".format(host_binroot, platform)
         tpl_vars["%%{msvc_cl_path_%s}" % platform] = "{}/{}/cl.exe".format(host_binroot, platform)
         tpl_vars["%%{msvc_link_path_%s}" % platform] = "{}/{}/link.exe".format(host_binroot, platform)
@@ -2779,9 +2808,17 @@ def _configure_ewdk_cc(repository_ctx, host_cpu):
         if platform in arms:
             asm_name = "armasm.exe" if platform in plat32 else "armasm64.exe"
             tpl_vars["%%{msvc_armasm_path_%s}" % platform] = "{}/{}/{}".format(host_binroot, platform, asm_name)
+            tpl_vars["%%{msvc_armasm_wrapper_%s}" % platform] = "arm_asm.bat" if platform in plat32 else "arm_asm64.bat"
         else:
             ml_name = "ml.exe" if platform in plat32 else "ml64.exe"
             tpl_vars["%%{msvc_ml_path_%s}" % platform] = "{}/{}/{}".format(host_binroot, platform, ml_name)
+
+    if not has_arm:
+        # The shared template still defines the ARM implementations; none
+        # of their toolchain registrations can match without an ARM SDK.
+        for project_type in _project_types:
+            for key in ["path", "include", "external_include", "libpath", "lib"]:
+                tpl_vars["%%{msvc_env_%s_%s_arm}" % (key, project_type)] = ""
 
     for platform, buildenv in build_envs.items():
         include = buildenv["INCLUDE"]
@@ -2826,6 +2863,10 @@ def _ewdk_cc_autoconf_toolchains_impl(repository_ctx):
         "ewdk_cc_configure.bzl",
     )
     repository_ctx.symlink(
+        repository_ctx.path(Label("//:ewdk_wine_configure.bzl")),
+        "ewdk_wine_configure.bzl",
+    )
+    repository_ctx.symlink(
         repository_ctx.path(Label("//:resource_toolchain.bzl")),
         "resource_toolchain.bzl",
     )
@@ -2844,17 +2885,24 @@ def _ewdk_cc_autoconf_toolchains_impl(repository_ctx):
     noewdk_path = repository_ctx.path(Label("//:BUILD.no_ewdk"))
 
     host_cpu = _get_cpu_value(repository_ctx)
-    if host_cpu not in ["x64_windows", "arm64_windows"]:
+    if host_cpu not in ["x64_windows", "arm64_windows", "x64_linux", "arm64_linux"]:
         repository_ctx.template("BUILD", noewdk_path, {})
         for arch in ["x86", "x64", "arm", "arm64"]:
             repository_ctx.file("env_app_%s.cmd" % arch, content = "")
         return
 
-    ewdkdir = _get_path_envvar(repository_ctx.os.environ, "EWDKDIR")
+    ewdkdir = _get_envvar(repository_ctx.os.environ, "EWDKDIR")
     if not ewdkdir:
         repository_ctx.template("BUILD", noewdk_path, {})
         for arch in ["x86", "x64", "arm", "arm64"]:
             repository_ctx.file("env_app_%s.cmd" % arch, content = "")
+    elif host_cpu in ["x64_linux", "arm64_linux"]:
+        configure_ewdk_cc_wine(
+            repository_ctx,
+            host_cpu,
+            _build_vscode_intellisense_config,
+            _build_cmd_env_helpers,
+        )
     else:
         _configure_ewdk_cc(repository_ctx, host_cpu)
 
@@ -2864,6 +2912,10 @@ ewdk_cc_autoconf_toolchains = repository_rule(
     environ = [
         "EWDKDIR",
         "EWDKDIR32",
+        "EWDK_WINEPREFIX",
+        "EWDK_WINE_DRIVE",
+        "WINE",
+        "WINEPREFIX",
         "PROCESSOR_ARCHITECTURE",
         "PROCESSOR_IDENTIFIER",
     ],

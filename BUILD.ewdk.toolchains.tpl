@@ -12,6 +12,8 @@ load(":wpp_toolchain.bzl", "wpp_toolchain_config")
 load(":idl_toolchain.bzl", "idl_toolchain_config")
 load(":ewdk_command.bzl", "ewdk_command_config")
 
+_ARM_TARGET_CONSTRAINT = "%{arm_target_constraint}"
+
 constraint_setting(
     name = "ewdk_toolchain",
     %{ewdk_default_constraint}
@@ -433,7 +435,7 @@ toolchain(
         %{exec_os_constraint},
     ],
     target_compatible_with = [
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         "@platforms//os:windows",
         ":ewdk_cc",
     ],
@@ -448,7 +450,7 @@ toolchain(
         %{exec_os_constraint},
     ],
     target_compatible_with = [
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         "@platforms//os:windows",
         ":ewdk_cc",
     ],
@@ -566,7 +568,7 @@ toolchain(
     ],
     target_compatible_with = [
         "@platforms//os:windows",
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         ":ewdk_cc",
     ],
     toolchain = ":ewdk_resource_script_toolchain_arm",
@@ -581,7 +583,7 @@ toolchain(
     ],
     target_compatible_with = [
         "@platforms//os:windows",
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         ":ewdk_cc",
     ],
     toolchain = ":ewdk_resource_script_toolchain_arm",
@@ -729,7 +731,7 @@ toolchain(
     ],
     target_compatible_with = [
         "@platforms//os:windows",
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         ":ewdk_cc",
     ],
     toolchain = ":ewdk_wpp_toolchain_arm",
@@ -744,7 +746,7 @@ toolchain(
     ],
     target_compatible_with = [
         "@platforms//os:windows",
-        "@platforms//cpu:arm",
+        _ARM_TARGET_CONSTRAINT,
         ":ewdk_cc",
     ],
     toolchain = ":ewdk_wpp_toolchain_arm",

@@ -490,6 +490,7 @@ def configure_ewdk_cc_wine(repository_ctx, host_cpu, build_vscode_fn, build_cmd_
 
     tpl_vars = {
         "%{exec_os_constraint}": '"@platforms//os:linux"',
+        "%{arm_target_constraint}": "@platforms//cpu:arm",
         "%{msvc_path_env_key}": "WINEPATH",
         "%{ewdk_default_constraint}": default_constraint,
         "%{ewdk_launch_env}": launch_env_str,

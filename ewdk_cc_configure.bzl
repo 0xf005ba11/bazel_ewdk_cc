@@ -494,7 +494,9 @@ def _build_vscode_intellisense_config(repository_ctx, vscode_cfg_path, env, buil
 
 def _build_cmd_env_helpers(repository_ctx, cmd_helper_path, build_envs):
     for arch in ["x86", "x64", "arm", "arm64"]:
-        env = build_envs["app_" + arch]
+        env = build_envs.get("app_" + arch)
+        if not env:
+            continue
         tpl_vars = {
             "%{path}": env["PATH"],
             "%{include}": env["INCLUDE"],
@@ -2744,10 +2746,16 @@ def _configure_ewdk_cc(repository_ctx, host_cpu):
     arms = ["arm", "arm64"]
     plat32 = ["x86", "arm"]
     platforms = intels + arms
+    host_binroot = _host_binroot(env)
+
+    # Newer kits omit the 32-bit ARM compiler. Do not probe an MSBuild
+    # platform the primary kit cannot build, even if an older kit has libs.
+    has_arm = repository_ctx.path(host_binroot + "/arm/cl.exe").exists
+    available_platforms = [p for p in platforms if p != "arm" or has_arm]
 
     # Next we need to get the relevant env vars set by msbuild for the various project types we will support.
     # This is currently limited to project types "Application" and "Driver" (WDM driver type only).
-    build_envs = _get_msbuild_envs(repository_ctx, env)
+    build_envs = _get_msbuild_envs(repository_ctx, env, platforms = available_platforms)
 
     # EWDKs starting with 26100 (24H2) no longer ship x86/arm kernel-mode link libraries.
     # EWDKDIR32, when set, points the LIB search path of the 32-bit (x86, arm) kernel-mode configs at an
@@ -2756,13 +2764,13 @@ def _configure_ewdk_cc(repository_ctx, host_cpu):
     ewdkdir32 = _get_path_envvar(repository_ctx.os.environ, "EWDKDIR32")
     if ewdkdir32 and ewdkdir32.lower() != ewdkdir.lower():
         (env32, _) = _get_ewdk_env(repository_ctx, ewdkdir32, host_cpu)
-        envs32 = _get_msbuild_envs(repository_ctx, env32, platforms = plat32)
-        for p in plat32:
+        available32 = [p for p in plat32 if p in available_platforms]
+        envs32 = _get_msbuild_envs(repository_ctx, env32, platforms = available32)
+        for p in available32:
             build_envs["wdm_" + p]["LIB"] = envs32["wdm_" + p]["LIB"]
     
     # Now we produce the toolchain's BUILD file from the template
     content_root = env["WINDOWSSDKDIR"].rstrip("\\").replace("\\", "/")
-    host_binroot = _host_binroot(env)
 
     # When opted in (default), the ewdk_toolchain constraint_setting defaults
     # every platform to :ewdk_cc. Consumers can disable this via the module
@@ -2775,6 +2783,7 @@ def _configure_ewdk_cc(repository_ctx, host_cpu):
 
     tpl_vars = {
         "%{exec_os_constraint}": '"@platforms//os:windows"',
+        "%{arm_target_constraint}": "@platforms//cpu:arm" if has_arm else "@platforms//:incompatible",
         "%{msvc_path_env_key}": "PATH",
         "%{ewdk_default_constraint}": default_constraint,
         "%{ewdk_launch_env}": env_str.replace("\\", "\\\\"),
@@ -2803,6 +2812,13 @@ def _configure_ewdk_cc(repository_ctx, host_cpu):
         else:
             ml_name = "ml.exe" if platform in plat32 else "ml64.exe"
             tpl_vars["%%{msvc_ml_path_%s}" % platform] = "{}/{}/{}".format(host_binroot, platform, ml_name)
+
+    if not has_arm:
+        # The shared template still defines the ARM implementations; none
+        # of their toolchain registrations can match without an ARM SDK.
+        for project_type in _project_types:
+            for key in ["path", "include", "external_include", "libpath", "lib"]:
+                tpl_vars["%%{msvc_env_%s_%s_arm}" % (key, project_type)] = ""
 
     for platform, buildenv in build_envs.items():
         include = buildenv["INCLUDE"]

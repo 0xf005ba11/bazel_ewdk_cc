@@ -312,7 +312,7 @@ call "{0}\\BuildEnv\\SetupVSEnv.cmd" > nul
 :: Setup NetFX Kits Environment
 ::
 set NETFXSDKDir=%NetFXKitsDir%
-cd /d "{0}"
+cd /d "{0}\\\\"
 dir /b tlbexp.exe /s 2>nul
 
 ::
